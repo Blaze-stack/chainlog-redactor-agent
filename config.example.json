@@ -1,0 +1,100 @@
+{
+  "agent": {
+    "name": "prod-api-redactor",
+    "poll_interval_seconds": 2,
+    "max_lines_per_source": 500,
+    "event_window_seconds": 30,
+    "max_samples_per_event": 3,
+    "checkpoint_path": ".chainlog-redactor-agent/checkpoints.json"
+  },
+  "sources": [
+    {
+      "id": "api-error-log",
+      "public_name": "api errors",
+      "type": "file",
+      "path": "C:\\logs\\api\\error.log",
+      "encoding": "utf-8",
+      "start_at": "end"
+    },
+    {
+      "id": "worker-logs",
+      "public_name": "background workers",
+      "type": "directory",
+      "path": "C:\\services\\worker\\logs",
+      "glob": "*.log",
+      "recursive": false,
+      "encoding": "utf-8",
+      "start_at": "end"
+    }
+  ],
+  "redaction": {
+    "rules": [
+      {
+        "name": "email",
+        "pattern": "\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b",
+        "placeholder": "[REDACTED_EMAIL]"
+      },
+      {
+        "name": "ipv4",
+        "pattern": "(?<![\\d.])(?:\\d{1,3}\\.){3}\\d{1,3}(?![\\d.])",
+        "placeholder": "[REDACTED_IP]"
+      },
+      {
+        "name": "bearer_token",
+        "pattern": "\\bBearer\\s+[A-Za-z0-9._~+/=-]{12,}\\b",
+        "placeholder": "[REDACTED_BEARER_TOKEN]",
+        "flags": ["IGNORECASE"]
+      },
+      {
+        "name": "secret_assignment",
+        "pattern": "\\b(api[_-]?key|secret|token|password|passwd|pwd)\\s*[:=]\\s*[\"']?[^\"'\\s,;]+",
+        "placeholder": "[REDACTED_SECRET_ASSIGNMENT]",
+        "flags": ["IGNORECASE"]
+      },
+      {
+        "name": "jwt",
+        "pattern": "\\beyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\b",
+        "placeholder": "[REDACTED_JWT]"
+      }
+    ]
+  },
+  "matchers": [
+    {
+      "name": "errors",
+      "pattern": "\\b(error|exception|traceback|failed)\\b",
+      "flags": ["IGNORECASE"],
+      "severity": "warning",
+      "event_type": "log.redacted.error",
+      "summary": "Redacted application error observed",
+      "tags": ["public-status", "logs"]
+    },
+    {
+      "name": "auth-pressure",
+      "pattern": "\\b(unauthorized|forbidden|login failed|invalid password)\\b",
+      "flags": ["IGNORECASE"],
+      "severity": "notice",
+      "event_type": "log.redacted.auth",
+      "summary": "Redacted authentication pressure observed",
+      "tags": ["auth", "public-status"],
+      "window_seconds": 60
+    }
+  ],
+  "outputs": {
+    "chainlog": {
+      "enabled": true,
+      "endpoint_url": "https://chainlog.example/api/events",
+      "api_key": "[REDACTED_CHAINLOG_TOKEN]",
+      "timeout_seconds": 10
+    },
+    "discord": {
+      "enabled": false,
+      "webhook_url": "https://discord.com/api/webhooks/[REDACTED_WEBHOOK_ID]/[REDACTED_WEBHOOK_TOKEN]",
+      "username": "Chainlog Redactor",
+      "timeout_seconds": 10
+    },
+    "jsonl": {
+      "enabled": true,
+      "path": "C:\\logs\\public-audit\\chainlog-redacted-events.jsonl"
+    }
+  }
+}
